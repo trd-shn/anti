@@ -7,7 +7,7 @@
   const ROUNDS = [
     { cuts: 1,     mode: 'mesh',  meshPlanes: 1,  dur: 4.0, slashFrac: 0.44 },
     { cuts: 3,     mode: 'mesh',  meshPlanes: 3,  dur: 4.4, slashFrac: 0.48 },
-    { cuts: 10,    mode: 'mesh',  meshPlanes: 4,  dur: 4.7, slashFrac: 0.52 },
+    { cuts: 10,    mode: 'mesh',  meshPlanes: 5,  dur: 4.7, slashFrac: 0.52 },
     { cuts: 60,    mode: 'grain', grid: 13,       dur: 4.8, slashFrac: 0.56 },
     { cuts: 250,   mode: 'grain', grid: 17,       dur: 5.0, slashFrac: 0.58 },
     { cuts: 2500,  mode: 'grain', grid: 21,       dur: 5.0, slashFrac: 0.60 },
@@ -17,7 +17,7 @@
   function createSession(config, seed) {
     const S3D = window.TRD.THREE_STUDIO;
     const rng = window.TRD.prng.create(seed);
-    let objId = config.object3d || 'onion';
+    let objId = config.object3d || 'watermelon';
     let objDef = S3D.getObject3D(objId);
 
     const scene = new THREE.Scene();
@@ -54,14 +54,42 @@
       knifeGhosts.push(gh);
     }
 
-    // Crisp flying juice/mist droplets during slashing
-    const SPARK_MAX = 84;
-    const sparkGeo = new THREE.SphereGeometry(0.026, 6, 6);
-    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfff4fa });
+    // Glossy Translucent Fruit Juice Splash Droplets (colored dynamically to fruit flesh!)
+    const SPARK_MAX = 140;
+    const sparkGeo = new THREE.SphereGeometry(0.044, 8, 8);
+    const sparkMat = new THREE.MeshPhysicalMaterial({
+      color: 0xff3b4e,
+      roughness: 0.08,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.90,
+    });
     const sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, SPARK_MAX);
+    sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const sparks = [];
-    for (let i = 0; i < SPARK_MAX; i++) sparks.push({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 0 });
+    for (let i = 0; i < SPARK_MAX; i++) sparks.push({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 1 });
     scene.add(sparkMesh);
+
+    // 3D Flying Fruit Seeds / Pit bursting out on split & bouncing onto the cutting board!
+    const SEED_MAX = 26;
+    const seedGeo = new THREE.SphereGeometry(0.048, 8, 6);
+    seedGeo.scale(0.65, 1.35, 0.48);
+    const seedMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1a110b,
+      roughness: 0.16,
+      metalness: 0.05,
+      clearcoat: 0.9,
+    });
+    const seedMesh = new THREE.InstancedMesh(seedGeo, seedMat, SEED_MAX);
+    seedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    seedMesh.castShadow = true;
+    const seeds = [];
+    for (let i = 0; i < SEED_MAX; i++) {
+      seeds.push({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, active: false, scale: 1 });
+    }
+    scene.add(seedMesh);
 
     // GLSL Plane-Cut Shader Uniforms (up to 48 exact 3D great-circle cut seams!)
     const planeArray = [];
@@ -144,13 +172,14 @@
       const list = [];
       const count = Math.min(48, Math.max(rd.meshPlanes || 1, Math.min(rd.cuts, 44)));
       if (rd.cuts === 1) {
-        // Iconic clean diagonal half-cut matching 07_25k_cuts.mp4 00:04!
-        const n = new THREE.Vector3(0.30, 0.92, 0.24).normalize();
+        // Diagonal-vertical split angled toward camera so BOTH juicy cut interior faces open directly to the viewer!
+        const n = new THREE.Vector3(0.84, 0.34, 0.42).normalize();
         list.push({ normal: n, offset: 0.0 });
       } else if (rd.cuts === 3) {
-        list.push({ normal: new THREE.Vector3(0.16, 0.97, 0.18).normalize(), offset: 0.0 });
-        list.push({ normal: new THREE.Vector3(0.95, 0.12, 0.28).normalize(), offset: 0.0 });
-        list.push({ normal: new THREE.Vector3(-0.32, 0.15, 0.93).normalize(), offset: 0.0 });
+        // 3 radial wedge cuts slicing cleanly into triangular fruit wedges!
+        list.push({ normal: new THREE.Vector3(0.86, 0.36, 0.35).normalize(), offset: 0.0 });
+        list.push({ normal: new THREE.Vector3(-0.78, 0.52, 0.34).normalize(), offset: 0.0 });
+        list.push({ normal: new THREE.Vector3(0.18, 0.94, 0.28).normalize(), offset: 0.0 });
       } else {
         for (let i = 0; i < count; i++) {
           const theta = rng() * Math.PI * 2;
@@ -160,7 +189,7 @@
             Math.cos(phi),
             Math.sin(phi) * Math.sin(theta)
           ).normalize();
-          const off = (rng() - 0.5) * 0.68;
+          const off = (rng() - 0.5) * 0.58;
           list.push({ normal: n, offset: off });
         }
       }
@@ -176,6 +205,7 @@
       displayedCuts = 0;
       lastSoundCut = -1;
       slashFlashes.length = 0;
+      for (let i = 0; i < SEED_MAX; i++) seeds[i].active = false;
 
       disposeMesh(intactMesh); intactMesh = null;
       clearPieces();
@@ -195,6 +225,11 @@
         (occ.minY + occ.maxY) * 0.5,
         (occ.minZ + occ.maxZ) * 0.5
       );
+
+      // Tint juice splash droplets to the real interior flesh color of this fruit!
+      const juiceHex = occ.sampleFleshWorld(center.x, center.y, center.z);
+      sparkMat.color.setHex(juiceHex);
+      seedMat.color.setHex(objId === 'avocado' ? 0x5c2c16 : objId === 'lemon' || objId === 'orange' ? 0xf5e6c8 : 0x18110c);
 
       roundPlanes = generatePlanes(rd);
       for (let i = 0; i < 48; i++) {
@@ -216,7 +251,7 @@
       intactMesh.receiveShadow = true;
       objectRoot.add(intactMesh);
 
-      // Prepare crisp high-density flecks for 60..25,000 cuts
+      // Prepare sharp 3D TRIANGULAR WEDGE SHARDS (NEVER square cubes!) for 60..25,000 cuts
       voxels = [];
       if (rd.mode === 'grain') {
         const g = rd.grid;
@@ -230,24 +265,32 @@
               if (!occ.insideWorld(x, y, z)) continue;
               const isOuter = !occ.insideWorld(x + dx, y, z) || !occ.insideWorld(x - dx, y, z)
                 || !occ.insideWorld(x, y + dy, z) || !occ.insideWorld(x, y - dy, z);
-              const col = (isOuter && rng() < 0.65)
+              const col = (isOuter && rng() < 0.24)
                 ? occ.sampleSkinWorld(x, z)
                 : occ.sampleFleshWorld(x, y, z);
               voxels.push({
                 x, y: y + floatY, z,
-                vx: (x + (rng() - 0.5) * 0.55) * 0.85,
-                vy: (rng() - 0.35) * 1.4,
-                vz: (z + (rng() - 0.5) * 0.55) * 0.85,
+                vx: (x + (rng() - 0.5) * 0.65) * 0.92,
+                vy: (rng() - 0.30) * 1.5,
+                vz: (z + (rng() - 0.5) * 0.65) * 0.92,
                 rx: rng() * 6, ry: rng() * 6, rz: rng() * 6,
                 vrx: (rng() - 0.5) * 11, vry: (rng() - 0.5) * 11, vrz: (rng() - 0.5) * 11,
-                halfY: dy * 0.46,
+                halfY: dy * 0.48,
                 col,
               });
             }
           }
         }
-        const geo = new THREE.BoxGeometry(dx * 0.90, dy * 0.90, dz * 0.90);
-        const mat = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.04, envMapIntensity: 0.35 });
+        // Sharp 3-sided triangular wedge prism (NO square BoxGeometry!)
+        const wedgeR = Math.max(dx, dz) * 0.72;
+        const geo = new THREE.CylinderGeometry(wedgeR * 0.14, wedgeR * 1.05, dy * 1.15, 3);
+        const mat = new THREE.MeshPhysicalMaterial({
+          roughness: 0.22,
+          metalness: 0.02,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.10,
+          envMapIntensity: 0.55,
+        });
         instMesh = new THREE.InstancedMesh(geo, mat, Math.max(1, voxels.length));
         instMesh.castShadow = true;
         instMesh.receiveShadow = true;
@@ -264,6 +307,25 @@
       knifeGhosts.forEach((k) => { k.visible = false; });
     }
 
+    function emitSeeds(worldCenter, count) {
+      const isAvocado = objId === 'avocado';
+      const n = isAvocado ? 1 : Math.min(SEED_MAX, count);
+      for (let i = 0; i < n; i++) {
+        const s = seeds[i];
+        const a = (i / Math.max(1, n)) * Math.PI * 2 + rng() * 0.6;
+        s.x = worldCenter.x + (rng() - 0.5) * 0.35;
+        s.y = worldCenter.y + (rng() - 0.5) * 0.35;
+        s.z = worldCenter.z + (rng() - 0.5) * 0.35;
+        s.vx = Math.cos(a) * (1.2 + rng() * 1.8);
+        s.vy = 1.6 + rng() * 2.2;
+        s.vz = Math.sin(a) * (1.0 + rng() * 1.6) + 0.5;
+        s.rx = rng() * 6; s.ry = rng() * 6; s.rz = rng() * 6;
+        s.vrx = (rng() - 0.5) * 14; s.vry = (rng() - 0.5) * 14;
+        s.scale = isAvocado ? 5.2 : (0.9 + rng() * 0.5);
+        s.active = true;
+      }
+    }
+
     function triggerDrop() {
       dropped = true;
       const rd = ROUNDS[roundIdx];
@@ -273,41 +335,56 @@
         (occ.minY + occ.maxY) * 0.5,
         (occ.minZ + occ.maxZ) * 0.5
       );
+      const worldCenter = new THREE.Vector3(center.x, center.y + floatY, center.z);
 
       if (intactMesh) intactMesh.visible = false;
       knives.forEach((k) => { k.visible = false; });
       knifeGhosts.forEach((k) => { k.visible = false; });
 
+      // Big juicy splash + flying seeds/pit on split!
+      emitSparks(75, 1.55);
+      emitSeeds(worldCenter, rd.cuts === 1 ? 12 : rd.cuts <= 10 ? 18 : 24);
+
       if (rd.mode === 'mesh') {
         const outerMat = modelEntry.baseMaterial ? modelEntry.baseMaterial.clone() : new THREE.MeshStandardMaterial({ color: 0x8b2252 });
-        const interiorMat = new THREE.MeshStandardMaterial({
-          map: S3D.getInteriorTexture(objDef.interiorType),
-          roughness: 0.36,
-          metalness: 0.04,
-          side: THREE.DoubleSide,
-        });
+        // Wet glossy photorealistic interior flesh + seeds/pit cross-section material!
+        const interiorMat = S3D.createStyledCapMaterial
+          ? S3D.createStyledCapMaterial(objDef, config.materialStyle || 'realistic')
+          : new THREE.MeshPhysicalMaterial({
+              map: S3D.getInteriorTexture(objDef.interiorType),
+              roughness: 0.16,
+              metalness: 0.02,
+              clearcoat: 0.92,
+              clearcoatRoughness: 0.08,
+              side: THREE.DoubleSide,
+            });
+        interiorMat.side = THREE.DoubleSide;
+
         const usePlanes = roundPlanes.slice(0, rd.meshPlanes);
-        const sliced = S3D.sliceMeshByPlanes(modelEntry.geometry, outerMat, interiorMat, usePlanes, center, 24);
+        const sliced = S3D.sliceMeshByPlanes(modelEntry.geometry, outerMat, interiorMat, usePlanes, center, 32);
         meshPieces = sliced.map((s, idx) => {
           s.group.position.y += floatY;
           scene.add(s.group);
           const dir = s.centroid.clone().sub(center);
           if (dir.lengthSq() < 0.001) dir.set(idx % 2 === 0 ? 1 : -1, 0.25, rng() - 0.5);
           dir.normalize();
-          // Clean moderate lateral separation so both halves/wedges land dead-center on the cutting board!
-          const latBoost = rd.cuts === 1 ? 0.62 : 0.72;
-          const sideSign = Math.abs(dir.x) < 0.25 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(dir.x);
-          const vx = (Math.abs(dir.x) < 0.25 ? sideSign * 0.65 : dir.x) * (latBoost + rng() * 0.35);
+          const latBoost = rd.cuts === 1 ? 0.92 : 0.88;
+          const sideSign = Math.abs(dir.x) < 0.2 ? (idx % 2 === 0 ? 1 : -1) : Math.sign(dir.x);
+          const vx = (Math.abs(dir.x) < 0.2 ? sideSign * 0.72 : dir.x) * (latBoost + rng() * 0.28);
+
+          // Open BOTH cut halves outward toward the camera so both juicy interior faces are clearly visible!
+          const openYaw = rd.cuts === 1 ? (sideSign * 1.15) : (rng() - 0.5) * 4.2;
+          const openRoll = rd.cuts === 1 ? (-sideSign * 0.52) : (rng() - 0.5) * 4.2;
           return {
             group: s.group,
             halfH: s.halfH,
             radius: Math.max(0.32, s.radius * 0.80),
             vx,
-            vy: dir.y * 0.55 + 0.45,
-            vz: dir.z * (0.45 + rng() * 0.30),
-            vrx: (rng() - 0.5) * 3.6,
-            vry: (rng() - 0.5) * 3.6,
-            vrz: (rng() - 0.5) * 3.6,
+            vy: dir.y * 0.55 + 0.68,
+            vz: dir.z * 0.35 + 0.16,
+            vrx: rd.cuts === 1 ? -0.35 : (rng() - 0.5) * 4.2,
+            vry: openYaw,
+            vrz: openRoll,
             bounces: 0,
           };
         });
@@ -316,16 +393,17 @@
       }
     }
 
-    function emitSparks(count) {
+    function emitSparks(count, boost = 1.0) {
       for (let n = 0; n < count; n++) {
         const sp = sparks[Math.floor(rng() * SPARK_MAX)];
-        sp.x = (rng() - 0.5) * 1.3;
-        sp.y = floatY + 0.9 + (rng() - 0.5) * 1.2;
-        sp.z = (rng() - 0.5) * 1.0;
-        sp.vx = (rng() - 0.5) * 5.2;
-        sp.vy = (rng() - 0.3) * 4.0;
-        sp.vz = (rng() - 0.5) * 4.0;
-        sp.life = 0.35 + rng() * 0.25;
+        sp.x = (rng() - 0.5) * 1.05;
+        sp.y = floatY + 0.85 + (rng() - 0.5) * 0.9;
+        sp.z = (rng() - 0.5) * 0.85;
+        sp.vx = (rng() - 0.5) * 6.0 * boost;
+        sp.vy = (0.6 + rng() * 4.4) * boost;
+        sp.vz = (rng() - 0.28) * 4.8 * boost;
+        sp.life = 0.52 + rng() * 0.38;
+        sp.size = 0.95 + rng() * 1.35;
       }
     }
 
@@ -534,19 +612,29 @@
         }
       }
 
-      // Update sparks
+      // Update glossy colored fruit juice splash droplets (velocity-stretched + splat onto board!)
       for (let i = 0; i < SPARK_MAX; i++) {
         const sp = sparks[i];
         if (sp.life > 0) {
           sp.life -= effDt;
-          sp.vy -= 9.5 * effDt;
+          sp.vy -= 12.5 * effDt;
           sp.x += sp.vx * effDt;
           sp.y += sp.vy * effDt;
           sp.z += sp.vz * effDt;
-          const sc = Math.max(0, sp.life * 2.4);
-          dummy.position.set(sp.x, sp.y, sp.z);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(sc, sc, sc);
+          if (sp.y < 0.03) {
+            sp.y = 0.03;
+            sp.vx *= 0.25; sp.vy = 0; sp.vz *= 0.25;
+            const sc = Math.max(0, sp.life * 2.1 * (sp.size || 1));
+            dummy.position.set(sp.x, sp.y, sp.z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(sc * 1.6, sc * 0.28, sc * 1.6); // flat wet juice splatter on board!
+          } else {
+            const sc = Math.max(0, sp.life * 2.0 * (sp.size || 1));
+            const stretch = 1.0 + Math.min(1.6, Math.hypot(sp.vx, sp.vy, sp.vz) * 0.18);
+            dummy.position.set(sp.x, sp.y, sp.z);
+            dummy.rotation.set(0, 0, Math.atan2(sp.vy, sp.vx || 0.01));
+            dummy.scale.set(sc * stretch, sc * 0.78, sc * 0.78);
+          }
         } else {
           dummy.scale.set(0, 0, 0);
         }
@@ -554,6 +642,36 @@
         sparkMesh.setMatrixAt(i, dummy.matrix);
       }
       sparkMesh.instanceMatrix.needsUpdate = true;
+
+      // Update 3D flying seeds / pit bouncing onto the cutting board!
+      for (let i = 0; i < SEED_MAX; i++) {
+        const s = seeds[i];
+        if (s.active) {
+          s.vy -= 14.2 * effDt;
+          s.x += s.vx * effDt;
+          s.y += s.vy * effDt;
+          s.z += s.vz * effDt;
+          s.rx += s.vrx * effDt;
+          s.ry += s.vry * effDt;
+          const floorY = 0.04 * s.scale;
+          if (s.y < floorY) {
+            s.y = floorY;
+            s.vy = Math.abs(s.vy) > 0.9 ? -s.vy * 0.32 : 0;
+            s.vx *= 0.74; s.vz *= 0.74;
+            s.vrx *= 0.65; s.vry *= 0.65;
+          }
+          s.x = Math.max(-2.05, Math.min(2.05, s.x));
+          s.z = Math.max(-1.12, Math.min(1.12, s.z));
+          dummy.position.set(s.x, s.y, s.z);
+          dummy.rotation.set(s.rx, s.ry, s.rz);
+          dummy.scale.set(s.scale, s.scale, s.scale);
+        } else {
+          dummy.scale.set(0, 0, 0);
+        }
+        dummy.updateMatrix();
+        seedMesh.setMatrixAt(i, dummy.matrix);
+      }
+      seedMesh.instanceMatrix.needsUpdate = true;
 
       if (roundTime >= rd.dur) {
         if (roundIdx + 1 < ROUNDS.length) {
@@ -649,6 +767,8 @@
         disposeMesh(instMesh);
         sparkGeo.dispose();
         sparkMat.dispose();
+        seedGeo.dispose();
+        seedMat.dispose();
       },
     };
   }
@@ -657,11 +777,11 @@
     id: 'air-slicer-3d',
     name: '3D Havada Kesim (25.000 Kesim)',
     category: '3d-kesim-studyo',
-    badge: '3D CC0',
+    badge: '3D PRO',
     isCustom: true,
     uses3DObject: true,
-    desc: 'Gerçek CC0 3D modelleri havada bıçaklarla 1 → 25.000 kez keser; 1-10 kesimde gerçek 3D parçalara ayrılıp tahtaya düşer!',
-    defaults: { object3d: 'onion', soundPack: 'marimba', questionText: '' },
+    desc: 'Gerçek 3D meyveleri havada keser; ıslak iç doku, üçgen dilimler, sıçrayan meyve suyu ve çekirdeklerle tahtaya düşer!',
+    defaults: { object3d: 'watermelon', soundPack: 'chop', questionText: '' },
     createSession,
   };
 })();

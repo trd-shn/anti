@@ -1519,7 +1519,17 @@
         const i = t * 3 + k;
         const px = posAttr.getX(i), py = posAttr.getY(i), pz = posAttr.getZ(i);
         vP[k][0] = px; vP[k][1] = py; vP[k][2] = pz;
-        vN[k][0] = normAttr.getX(i); vN[k][1] = normAttr.gett[k] = (px - cx) * nx + (py - cy) * ny + (pz - cz) * nz - offset;
+        if (normAttr) {
+          vN[k][0] = normAttr.getX(i); vN[k][1] = normAttr.getY(i); vN[k][2] = normAttr.getZ(i);
+        } else {
+          vN[k][0] = 0; vN[k][1] = 1; vN[k][2] = 0;
+        }
+        if (uvAttr) {
+          vU[k][0] = uvAttr.getX(i); vU[k][1] = uvAttr.getY(i);
+        } else {
+          vU[k][0] = 0.5; vU[k][1] = 0.5;
+        }
+        dist[k] = (px - cx) * nx + (py - cy) * ny + (pz - cz) * nz - offset;
       }
 
       const p0 = dist[0] >= 0, p1 = dist[1] >= 0, p2 = dist[2] >= 0;
