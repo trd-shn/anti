@@ -167,12 +167,15 @@
       return list;
     }
 
+    const slashFlashes = [];
+
     function setupRound(idx) {
       roundIdx = idx;
       roundTime = 0;
       dropped = false;
       displayedCuts = 0;
       lastSoundCut = -1;
+      slashFlashes.length = 0;
 
       disposeMesh(intactMesh); intactMesh = null;
       clearPieces();
@@ -345,89 +348,112 @@
 
       const tNorm = Math.min(1, roundTime / rd.dur);
       const slashEnd = rd.slashFrac;
+      const freezeHoldFrac = Math.min(0.08, 0.16 / Math.max(1, rd.dur));
+      const activeSlashEnd = Math.max(0.12, slashEnd - freezeHoldFrac);
       const worldCenter = new THREE.Vector3(
         (occ.minX + occ.maxX) * 0.5,
         (occ.minY + occ.maxY) * 0.5 + floatY,
         (occ.minZ + occ.maxZ) * 0.5
       );
 
-      if (tNorm < slashEnd) {
-        // ─── PHASE 1: EXACT 3D PLANE-ALIGNED KNIFE SLASHING! ───
-        const p = tNorm / slashEnd;
+      // Decay active Rainbow-style glowing blade flash-slash streaks
+      for (let i = slashFlashes.length - 1; i >= 0; i--) {
+        slashFlashes[i].life -= effDt;
+        if (slashFlashes[i].life <= 0) slashFlashes.splice(i, 1);
+      }
+
+      if (tNorm < activeSlashEnd) {
+        // ─── PHASE 1: RAINBOW-STYLE SNAPPY FLASH-SLASH KNIFE CHOREOGRAPHY! ───
+        const p = tNorm / activeSlashEnd;
         const nPlanes = roundPlanes.length;
+        const prevDisplayed = displayedCuts;
 
         if (rd.cuts <= 3) {
-          // Sequential crisp individual slashes: knife sweeps strictly along plane[i], seam appears AT EXACT CENTER CROSSING!
+          // Crisp, lightning-fast individual slashes with snappy easeOutCubic whip + flash streak!
           const u = p * nPlanes;
           const curIdx = Math.min(nPlanes - 1, Math.floor(u));
-          const frac = u - Math.floor(u); // 0..1 within this single slash
+          const frac = u - Math.floor(u); // 0..1 within this slash
+          const whip = 1 - Math.pow(1 - Math.min(1, frac * 1.45), 3); // snappy whip across fruit
 
-          // Reveal seam `curIdx` ONLY once the blade crosses center (frac >= 0.48)!
-          const revealed = Math.min(nPlanes, curIdx + (frac >= 0.48 ? 1 : 0));
+          const revealed = Math.min(nPlanes, curIdx + (frac >= 0.24 ? 1 : 0));
           shaderUniforms.uPlaneCount.value = revealed;
           displayedCuts = Math.min(rd.cuts, revealed);
 
-          // Single active knife slicing cleanly along exact plane `curIdx`!
           const pl = roundPlanes[curIdx];
-          const sweep = (frac - 0.5) * 5.4;
-          const edgeLift = -0.18 + Math.abs(frac - 0.5) * 0.35;
-          knives[0].visible = true;
+          const sweep = (whip - 0.5) * 6.2;
+          const edgeLift = -0.16 + Math.abs(whip - 0.5) * 0.24;
+          knives[0].visible = frac < 0.78;
           placeKnifeInPlane(knives[0], pl, worldCenter, sweep, edgeLift);
           knives[1].visible = false;
           knives[2].visible = false;
 
-          // Subtle motion-blur ghost trailing behind the slashing blade
-          knifeGhosts[0].visible = frac > 0.12 && frac < 0.88;
-          placeKnifeInPlane(knifeGhosts[0], pl, worldCenter, sweep - 0.38, edgeLift + 0.04);
+          knifeGhosts[0].visible = frac > 0.05 && frac < 0.72;
+          placeKnifeInPlane(knifeGhosts[0], pl, worldCenter, sweep - 0.52, edgeLift + 0.03);
           knifeGhosts[1].visible = false;
           knifeGhosts[2].visible = false;
         } else {
-          // High-speed multi-knife barrage (10..25,000 cuts): all 3 blades strictly aligned to their active planes!
-          const easeP = rd.cuts > 30 ? Math.pow(p, 1.55) : p;
+          // High-speed multi-knife barrage (10..25,000 cuts) with snappy flash-slash whips!
+          const easeP = rd.cuts > 30 ? Math.pow(p, 1.45) : p;
           const done = Math.min(rd.cuts, Math.max(0, Math.floor(easeP * rd.cuts + 0.05)));
           displayedCuts = done;
 
-          const visSeams = Math.min(nPlanes, Math.floor(p * nPlanes));
+          const visSeams = Math.min(nPlanes, Math.floor(p * nPlanes) + 1);
           shaderUniforms.uPlaneCount.value = visSeams;
 
           for (let k = 0; k < 3; k++) {
             const kn = knives[k];
             const gh = knifeGhosts[k];
             kn.visible = true;
-            const cyc = (p * Math.min(rd.cuts, 18) + k * 0.33);
+            const cyc = (p * Math.min(rd.cuts, 22) + k * 0.33);
             const frac = cyc - Math.floor(cyc);
+            const whip = 1 - Math.pow(1 - Math.min(1, frac * 1.55), 3);
             const plIdx = Math.min(nPlanes - 1, (Math.floor(cyc) * 3 + k) % nPlanes);
             const pl = roundPlanes[plIdx];
-            const sweep = (frac - 0.5) * 5.2;
+            const sweep = (whip - 0.5) * 6.0;
             placeKnifeInPlane(kn, pl, worldCenter, sweep, -0.12);
             gh.visible = true;
-            placeKnifeInPlane(gh, pl, worldCenter, sweep - 0.42, -0.08);
+            placeKnifeInPlane(gh, pl, worldCenter, sweep - 0.50, -0.08);
           }
         }
 
-        // Keep intactMesh strictly aligned with worldCenter (zero rotation offset so shader plane == knife plane!)
         if (intactMesh) {
           intactMesh.position.set(0, floatY, 0);
           intactMesh.rotation.set(0, 0, 0);
         }
 
-        const stepMod = rd.cuts <= 10 ? 1 : Math.max(1, Math.floor(rd.cuts / 22));
-        if (displayedCuts > lastSoundCut && (displayedCuts % stepMod === 0 || displayedCuts === rd.cuts)) {
+        // Trigger RainbowASMR snappy air_slash audio + glowing blade flash streak on each cut!
+        const stepMod = rd.cuts <= 10 ? 1 : Math.max(1, Math.floor(rd.cuts / 28));
+        if (displayedCuts > prevDisplayed && displayedCuts > lastSoundCut && (displayedCuts % stepMod === 0 || displayedCuts === rd.cuts)) {
           lastSoundCut = displayedCuts;
           emitSparks(rd.cuts > 30 ? 9 : 6);
+          const plIdx = Math.min(nPlanes - 1, Math.max(0, shaderUniforms.uPlaneCount.value - 1));
+          const pl = roundPlanes[plIdx] || { normal: new THREE.Vector3(0.4, 0.8, 0), offset: 0 };
+          const ang2D = Math.atan2(-pl.normal.x, pl.normal.y);
+          slashFlashes.push({ ang: ang2D, off: pl.offset * 0.85, life: 0.16, maxLife: 0.16 });
+          if (slashFlashes.length > 5) slashFlashes.shift();
+
           audio.push({
-            type: 'marimba',
-            pitch: 0.72 + (shaderUniforms.uPlaneCount.value / Math.max(1, roundPlanes.length)) * 1.15,
-            gain: 0.58,
+            type: 'air_slash',
+            spd: Math.min(1, (displayedCuts / Math.max(1, rd.cuts)) * 0.65 + Math.min(0.35, rd.cuts / 60)),
+            fin: displayedCuts >= rd.cuts,
+            pan: (rng() - 0.5) * 0.9,
+            intensity: 0.95,
+            variant: rng(),
           });
         }
+      } else if (tNorm < slashEnd) {
+        // ─── BRIEF DRAMATIC 0.16s FREEZE-HOLD BEFORE FRUIT BURSTS APART! ───
+        displayedCuts = rd.cuts;
+        shaderUniforms.uPlaneCount.value = roundPlanes.length;
+        knives.forEach((k) => { k.visible = false; });
+        knifeGhosts.forEach((k) => { k.visible = false; });
       } else {
-        // ─── PHASE 2: DRAMATIC CRACK + DROP ONTO CUTTING BOARD! ───
+        // ─── PHASE 2: JUICY SPLAT SPLIT + DROP ONTO CUTTING BOARD! ───
         displayedCuts = rd.cuts;
         shaderUniforms.uPlaneCount.value = roundPlanes.length;
         if (!dropped) {
           triggerDrop();
-          audio.push({ type: 'boom', pitch: rd.cuts >= 250 ? 0.75 : 1.05, gain: 0.72 });
+          audio.push({ type: 'splat', intensity: 1.0, variant: rng() });
         }
 
         const sub = Math.min(effDt, 0.033);
@@ -447,7 +473,7 @@
                 p.vy = -p.vy * 0.26;
                 if (p.bounces < 2) {
                   p.bounces++;
-                  audio.push({ type: 'chop', boardHit: false, pitch: 0.85 + rng() * 0.25, gain: 0.35 });
+                  audio.push({ type: 'patter', intensity: 0.65, variant: rng() });
                 }
               } else {
                 p.vy = 0;
@@ -532,7 +558,7 @@
       if (roundTime >= rd.dur) {
         if (roundIdx + 1 < ROUNDS.length) {
           setupRound(roundIdx + 1);
-          audio.push({ type: 'whoosh', pitch: 1.05, gain: 0.4 });
+          audio.push({ type: 'air_whoosh', intensity: 0.9, variant: rng() });
         } else {
           finished = true;
         }
@@ -548,6 +574,29 @@
       const gl = S3D.getSharedRenderer();
       gl.renderer.render(scene, camera);
       ctx.drawImage(gl.canvas, 0, 0, W, H);
+
+      // RainbowASMR-style glowing steel flash-slash streaks across the floating 3D fruit!
+      if (!dropped && slashFlashes.length > 0) {
+        const cx = W * 0.5;
+        const cy = H * 0.42;
+        const R = Math.min(W, H) * 0.25;
+        const sc = W / 720;
+        for (let i = 0; i < slashFlashes.length; i++) {
+          const fl = slashFlashes[i];
+          const a = Math.max(0, Math.min(1, fl.life / fl.maxLife));
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(fl.ang);
+          const y = fl.off * R * 0.72;
+          const g = ctx.createLinearGradient(-R * 1.95, y, R * 1.95, y);
+          g.addColorStop(0, 'rgba(255,255,255,0)');
+          g.addColorStop(0.5, `rgba(235,248,255,${(a * 0.88).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(-R * 1.95, y - 14 * sc * a, R * 3.9, 28 * sc * a);
+          ctx.restore();
+        }
+      }
 
       const rd = ROUNDS[roundIdx];
       ctx.save();

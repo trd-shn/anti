@@ -192,6 +192,86 @@
       return;
     }
 
+    // 1c. RainbowASMR Snappy Mid-Air Knife Slash (Crisp Triangle Punch + Tight High-Freq Steel Slice, Rising Pitch!)
+    if (ev.type === 'air_slash') {
+      const spd = Math.max(0, Math.min(1, ev.spd || 0));
+      const pv = 0.94 + variant * 0.12;
+      const panVal = Math.max(-0.7, Math.min(0.7, ev.pan || (variant - 0.5) * 0.9));
+      let outNode = dest;
+      if (ctx.createStereoPanner) {
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(panVal, t);
+        panner.connect(dest);
+        outNode = panner;
+      }
+
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = 'triangle';
+      const f = (185 + spd * 140) * pv;
+      osc.frequency.setValueAtTime(f * 1.45, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.52, t + 0.032);
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.linearRampToValueAtTime((ev.fin ? 0.34 : 0.42) * intensity, t + 0.002);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + (spd > 0.6 ? 0.024 : 0.045));
+      osc.connect(og).connect(outNode);
+      osc.start(t);
+      osc.stop(t + 0.05);
+
+      const dur = spd > 0.7 ? 0.018 : 0.036;
+      const src = ctx.createBufferSource();
+      src.buffer = makeNoiseBuffer(ctx, dur + 0.015, 1.3);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((2400 + spd * 2200) * pv, t);
+      bp.Q.value = 2.1;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.linearRampToValueAtTime((ev.fin ? 0.42 : 0.30) * intensity, t + 0.002);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(bp).connect(ng).connect(outNode);
+      src.start(t);
+      return;
+    }
+
+    // 1d. RainbowASMR Juicy Fruit Split / Splat Drop Sound
+    if (ev.type === 'splat') {
+      const pv = 0.94 + variant * 0.12;
+      const dur = 0.14;
+      const src = ctx.createBufferSource();
+      src.buffer = makeNoiseBuffer(ctx, dur + 0.02, 1.4);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900 * pv, t);
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.42 * intensity, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(bp).connect(g).connect(dest);
+      src.start(t);
+      return;
+    }
+
+    // 1e. RainbowASMR Crisp Rising Air Whoosh (Round Transition)
+    if (ev.type === 'air_whoosh') {
+      const dur = 0.14;
+      const src = ctx.createBufferSource();
+      src.buffer = makeNoiseBuffer(ctx, dur + 0.02, 1.5);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420, t);
+      bp.frequency.exponentialRampToValueAtTime(1600, t + 0.11);
+      bp.Q.value = 2.0;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.18 * intensity, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(bp).connect(g).connect(dest);
+      src.start(t);
+      return;
+    }
+
     // 2. Fragment Cascade / Crunchy Crumble Whoosh
     if (ev.type === 'whoosh') {
       const dur = 0.42;
