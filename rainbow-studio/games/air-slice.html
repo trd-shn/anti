@@ -302,22 +302,6 @@
       // Stem nub
       ctx.fillStyle = '#5c4423';
       ctx.fillRect(cx + R * 0.94, cy - 6 * sc, 18 * sc, 12 * sc);
-
-      // Knife flash slash!
-      if (st.knife) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(st.knife.ang);
-        const y = st.knife.off * R * 0.72;
-        const a = Math.min(1, st.knife.life / 0.14);
-        const g = ctx.createLinearGradient(-R*1.9, y, R*1.9, y);
-        g.addColorStop(0, 'rgba(255,255,255,0)');
-        g.addColorStop(0.5, `rgba(235,245,255,${a * 0.9})`);
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(-R * 1.9, y - 16 * sc, R * 3.8, 32 * sc);
-        ctx.restore();
-      }
     }
 
     function drawWedges(W, H, fruit) {
@@ -374,6 +358,7 @@
 
     function render(nowSec = 0) {
       const W = canvas.width, H = canvas.height, sc = W / 720;
+      ctx.clearRect(0, 0, W, H);
       RS.drawBackground(ctx, W, H, nowSec);
 
       // Wooden cutting board at lower half
